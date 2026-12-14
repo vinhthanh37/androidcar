@@ -1,0 +1,7 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/vinhthanh37/androidcar/releases/download/v1.0.0/app-release.apk",
+  "releaseNotes": "Phiên bản đầu tiên: Giao diện Bento Grid 3 phần, Cảnh báo camera offline, YouTube không quảng cáo.",
+  "mandatory": false
+}
