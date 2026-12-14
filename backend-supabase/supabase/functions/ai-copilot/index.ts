@@ -20,9 +20,8 @@ interface PlaceCandidate {
   address: string;
   lat: number;
   lon: number;
-  rating: number | null;
-  openNow: boolean | null;
   distanceKm: number;
+  category: string;
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -37,64 +36,179 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)) * 10) / 10;
 }
 
-async function searchGooglePlaces(
-  apiKey: string,
+function buildOverpassFilters(query: string, radius: number, lat: number, lon: number): string {
+  const q = query.toLowerCase();
+  const around = `(around:${radius},${lat},${lon})`;
+  const parts: string[] = [];
+
+  if (q.includes("dừng nghỉ") || q.includes("trạm dừng") || q.includes("cao tốc") || q.includes("rest")) {
+    parts.push(`nwr["highway"~"services|rest_area"]${around};`);
+  }
+  if (q.includes("xăng") || q.includes("dầu") || q.includes("fuel")) {
+    parts.push(`nwr["amenity"="fuel"]${around};`);
+  }
+  if (q.includes("sạc") || q.includes("điện") || q.includes("charging")) {
+    parts.push(`nwr["amenity"="charging_station"]${around};`);
+  }
+  if (
+    q.includes("ăn") ||
+    q.includes("cơm") ||
+    q.includes("phở") ||
+    q.includes("bún") ||
+    q.includes("quán") ||
+    q.includes("nhà hàng") ||
+    q.includes("food")
+  ) {
+    parts.push(`nwr["amenity"~"restaurant|fast_food|food_court"]${around};`);
+  }
+  if (q.includes("cà phê") || q.includes("cafe") || q.includes("coffee")) {
+    parts.push(`nwr["amenity"="cafe"]${around};`);
+  }
+  if (q.includes("sửa xe") || q.includes("gara") || q.includes("lốp") || q.includes("vá")) {
+    parts.push(`nwr["shop"~"car_repair|tyres"]${around};`);
+  }
+  if (q.includes("bệnh viện") || q.includes("phòng khám") || q.includes("thuốc")) {
+    parts.push(`nwr["amenity"~"hospital|clinic|pharmacy"]${around};`);
+  }
+  if (q.includes("atm") || q.includes("ngân hàng")) {
+    parts.push(`nwr["amenity"~"atm|bank"]${around};`);
+  }
+  if (q.includes("khách sạn") || q.includes("nhà nghỉ") || q.includes("hotel")) {
+    parts.push(`nwr["tourism"~"hotel|motel|guest_house"]${around};`);
+  }
+
+  if (parts.length === 0) {
+    parts.push(`nwr["amenity"~"restaurant|fuel|cafe|parking"]${around};`);
+  }
+  return parts.join("\n");
+}
+
+async function searchOverpassPlaces(
   query: string,
   lat: number,
   lon: number,
   radiusMeters: number,
 ): Promise<PlaceCandidate[]> {
-  if (!apiKey) return [];
+  const radius = Math.min(Math.max(radiusMeters, 2000), 45000);
+  const filters = buildOverpassFilters(query, radius, lat, lon);
+  const overpassQuery = `[out:json][timeout:8];\n(\n${filters}\n);\nout center 12;`;
 
-  const body = {
-    textQuery: query,
-    languageCode: "vi",
-    maxResultCount: 4,
-    locationBias: {
-      circle: {
-        center: { latitude: lat, longitude: lon },
-        radius: Math.min(Math.max(radiusMeters, 1000), 50000),
+  try {
+    const resp = await fetch("https://overpass-api.de/api/interpreter", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "User-Agent": "AutoCarOS/1.0",
       },
-    },
-  };
+      body: `data=${encodeURIComponent(overpassQuery)}`,
+    });
+    if (!resp.ok) return [];
 
-  const resp = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Goog-Api-Key": apiKey,
-      // Minimal FieldMask to optimize Google Places API billing tier
-      "X-Goog-FieldMask":
-        "places.displayName,places.formattedAddress,places.location,places.rating,places.currentOpeningHours.openNow",
-    },
-    body: JSON.stringify(body),
-  });
+    const data = await resp.json();
+    const elements = Array.isArray(data.elements) ? data.elements : [];
 
-  if (!resp.ok) {
-    console.error("Google Places error:", resp.status, await resp.text());
+    const mapped: PlaceCandidate[] = elements
+      .map((el: Record<string, unknown>) => {
+        const center = el.center as { lat?: number; lon?: number } | undefined;
+        const pLat = typeof el.lat === "number" ? el.lat : center?.lat;
+        const pLon = typeof el.lon === "number" ? el.lon : center?.lon;
+        if (typeof pLat !== "number" || typeof pLon !== "number") return null;
+
+        const tags = (el.tags as Record<string, string> | undefined) ?? {};
+        const category = tags.highway || tags.amenity || tags.shop || tags.tourism || "địa điểm";
+        const name = tags.name || tags["name:vi"] || (category === "services" || category === "rest_area" ? "Trạm dừng nghỉ" : "");
+        if (!name) return null;
+
+        const address = [tags["addr:street"], tags["addr:district"], tags["addr:city"]]
+          .filter(Boolean)
+          .join(", ");
+
+        return {
+          name,
+          address,
+          lat: pLat,
+          lon: pLon,
+          distanceKm: haversineKm(lat, lon, pLat, pLon),
+          category,
+        };
+      })
+      .filter((x: PlaceCandidate | null): x is PlaceCandidate => x !== null)
+      .sort((a: PlaceCandidate, b: PlaceCandidate) => a.distanceKm - b.distanceKm);
+
+    // Deduplicate by name
+    const seen = new Set<string>();
+    const unique: PlaceCandidate[] = [];
+    for (const item of mapped) {
+      const key = item.name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(item);
+      }
+      if (unique.length >= 4) break;
+    }
+    return unique;
+  } catch (err) {
+    console.error("Overpass error:", err);
     return [];
   }
+}
 
-  const data = await resp.json();
-  const places = Array.isArray(data.places) ? data.places : [];
-  return places
-    .map((p: Record<string, unknown>) => {
-      const loc = p.location as { latitude?: number; longitude?: number } | undefined;
-      const pLat = loc?.latitude ?? lat;
-      const pLon = loc?.longitude ?? lon;
-      const displayName = p.displayName as { text?: string } | undefined;
-      const openHours = p.currentOpeningHours as { openNow?: boolean } | undefined;
-      return {
-        name: displayName?.text ?? "Địa điểm",
-        address: (p.formattedAddress as string) ?? "",
-        lat: pLat,
-        lon: pLon,
-        rating: typeof p.rating === "number" ? p.rating : null,
-        openNow: typeof openHours?.openNow === "boolean" ? openHours.openNow : null,
-        distanceKm: haversineKm(lat, lon, pLat, pLon),
-      };
-    })
-    .sort((a: PlaceCandidate, b: PlaceCandidate) => a.distanceKm - b.distanceKm);
+async function searchNominatimFallback(
+  query: string,
+  lat: number,
+  lon: number,
+): Promise<PlaceCandidate[]> {
+  try {
+    const delta = 0.35; // ~35km viewbox
+    const viewbox = `${lon - delta},${lat + delta},${lon + delta},${lat - delta}`;
+    const url =
+      `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}` +
+      `&format=jsonv2&countrycodes=vn&limit=4&viewbox=${viewbox}&bounded=1`;
+
+    const resp = await fetch(url, {
+      headers: {
+        "User-Agent": "AutoCarOS/1.0 (automotive-copilot)",
+        "Accept-Language": "vi",
+      },
+    });
+    if (!resp.ok) return [];
+
+    const items = await resp.json();
+    if (!Array.isArray(items)) return [];
+
+    return items
+      .map((item: Record<string, unknown>) => {
+        const pLat = Number(item.lat);
+        const pLon = Number(item.lon);
+        if (!Number.isFinite(pLat) || !Number.isFinite(pLon)) return null;
+        const display = String(item.display_name ?? "");
+        const shortName = String(item.name || display.split(",")[0] || "Địa điểm");
+        return {
+          name: shortName,
+          address: display,
+          lat: pLat,
+          lon: pLon,
+          distanceKm: haversineKm(lat, lon, pLat, pLon),
+          category: String(item.type ?? "place"),
+        };
+      })
+      .filter((x: PlaceCandidate | null): x is PlaceCandidate => x !== null)
+      .sort((a: PlaceCandidate, b: PlaceCandidate) => a.distanceKm - b.distanceKm);
+  } catch (err) {
+    console.error("Nominatim error:", err);
+    return [];
+  }
+}
+
+async function searchFreePlaces(
+  query: string,
+  lat: number,
+  lon: number,
+  radiusMeters: number,
+): Promise<PlaceCandidate[]> {
+  const primary = await searchOverpassPlaces(query, lat, lon, radiusMeters);
+  if (primary.length > 0) return primary;
+  return await searchNominatimFallback(query, lat, lon);
 }
 
 const GEMINI_TOOLS = [
@@ -103,7 +217,7 @@ const GEMINI_TOOLS = [
       {
         name: "search_places",
         description:
-          "Tìm địa điểm thực tế quanh vị trí xe hiện tại (quán ăn, trạm dừng nghỉ cao tốc, cây xăng, trạm sạc, gara sửa xe, nhà thuốc, quán cà phê, khách sạn...) qua Google Places.",
+          "Tìm địa điểm thực tế quanh vị trí xe hiện tại (quán ăn, trạm dừng nghỉ cao tốc, cây xăng, trạm sạc, gara sửa xe, nhà thuốc, quán cà phê, khách sạn...) từ OpenStreetMap (miễn phí).",
         parameters: {
           type: "OBJECT",
           properties: {
@@ -113,7 +227,7 @@ const GEMINI_TOOLS = [
             },
             radius_meters: {
               type: "INTEGER",
-              description: "Bán kính tìm kiếm tính bằng mét (1000 đến 50000). Nếu đang chạy cao tốc nên để 25000-40000.",
+              description: "Bán kính tìm kiếm tính bằng mét (2000 đến 45000). Nếu đang chạy cao tốc nên để 25000-40000.",
             },
           },
           required: ["query"],
@@ -174,7 +288,6 @@ serve(async (req) => {
 
   try {
     const geminiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
-    const placesKey = Deno.env.get("GOOGLE_PLACES_API_KEY") ?? "";
 
     if (!geminiKey) {
       return Response.json(
@@ -219,7 +332,6 @@ serve(async (req) => {
     let pendingAction: Record<string, unknown> | null = null;
     let finalReply = "Mình chưa nghe rõ, bạn nói lại giúp mình nhé.";
 
-    // Allow up to 3 tool-call rounds (e.g. search_places -> model summary, or execute_car_action -> confirmation)
     for (let round = 0; round < 3; round++) {
       const gResp = await fetch(geminiUrl, {
         method: "POST",
@@ -270,13 +382,13 @@ serve(async (req) => {
         if (fc.name === "search_places") {
           const query = String(fc.args?.query ?? "trạm dừng nghỉ");
           const radius = Number(fc.args?.radius_meters ?? (isHighway ? 30000 : 10000));
-          const found = await searchGooglePlaces(placesKey, query, lat, lon, radius);
+          const found = await searchFreePlaces(query, lat, lon, radius);
           functionResponseParts.push({
             functionResponse: {
               name: "search_places",
               response: {
                 places: found,
-                note: placesKey ? "ok" : "GOOGLE_PLACES_API_KEY not configured",
+                source: "OpenStreetMap (Overpass/Nominatim)",
               },
             },
           });
