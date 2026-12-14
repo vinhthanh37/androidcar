@@ -1,0 +1,39 @@
+# Sensitive signing keys & secrets (NEVER commit to GitHub)
+keys/
+*.jks
+*.keystore
+*.pem
+*.p12
+*.key
+.env
+.env.*
+!.env.example
+
+# Android / Gradle build & local machine files
+android-app/local.properties
+android-app/.gradle/
+android-app/build/
+android-app/app/build/
+android-app/app/.cxx/
+android-app/app/release/*.apk
+android-app/app/release/*.aab
+*.apk
+*.aab
+*.ap_
+
+# IDE & Kotlin caches
+.idea/
+android-app/.idea/
+android-app/.kotlin/
+*.iml
+
+# Supabase local CLI temp
+backend-supabase/supabase/.temp/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store
+Thumbs.db

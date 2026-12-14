@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "lat": 10.7769,
+    "lon": 106.7009,
+    "speed_limit": 60,
+    "bearing": 90.0,
+    "type": "speed_camera",
+    "note": "Trung tâm Q1, TP.HCM"
+  },
+  {
+    "id": 2,
+    "lat": 10.795,
+    "lon": 106.7218,
+    "speed_limit": 60,
+    "bearing": 45.0,
+    "type": "speed_camera",
+    "note": "Cầu Sài Gòn"
+  },
+  {
+    "id": 3,
+    "lat": 10.8231,
+    "lon": 106.6297,
+    "speed_limit": 60,
+    "bearing": 180.0,
+    "type": "speed_camera",
+    "note": "Quốc lộ 1A - Q12"
+  },
+  {
+    "id": 4,
+    "lat": 10.7412,
+    "lon": 106.612,
+    "speed_limit": 50,
+    "bearing": 270.0,
+    "type": "speed_camera",
+    "note": "Võ Văn Kiệt - Bình Tân"
+  },
+  {
+    "id": 5,
+    "lat": 21.0285,
+    "lon": 105.8542,
+    "speed_limit": 50,
+    "bearing": 0.0,
+    "type": "speed_camera",
+    "note": "Hoàn Kiếm, Hà Nội"
+  },
+  {
+    "id": 6,
+    "lat": 21.0031,
+    "lon": 105.8201,
+    "speed_limit": 60,
+    "bearing": 120.0,
+    "type": "speed_camera",
+    "note": "Ngã Tư Sở, Hà Nội"
+  },
+  {
+    "id": 7,
+    "lat": 20.9558,
+    "lon": 105.882,
+    "speed_limit": 100,
+    "bearing": 135.0,
+    "type": "speed_camera",
+    "note": "Cao tốc Pháp Vân - Cầu Giẽ"
+  },
+  {
+    "id": 8,
+    "lat": 16.0544,
+    "lon": 108.2022,
+    "speed_limit": 60,
+    "bearing": 90.0,
+    "type": "speed_camera",
+    "note": "Cầu Rồng, Đà Nẵng"
+  }
+]

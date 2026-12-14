@@ -1,0 +1,9 @@
+id,lat,lon,speed_limit,bearing,type,note
+1,10.7769,106.7009,60,90.0,speed_camera,"Trung tâm Q1, TP.HCM"
+2,10.795,106.7218,60,45.0,speed_camera,Cầu Sài Gòn
+3,10.8231,106.6297,60,180.0,speed_camera,Quốc lộ 1A - Q12
+4,10.7412,106.612,50,270.0,speed_camera,Võ Văn Kiệt - Bình Tân
+5,21.0285,105.8542,50,0.0,speed_camera,"Hoàn Kiếm, Hà Nội"
+6,21.0031,105.8201,60,120.0,speed_camera,"Ngã Tư Sở, Hà Nội"
+7,20.9558,105.882,100,135.0,speed_camera,Cao tốc Pháp Vân - Cầu Giẽ
+8,16.0544,108.2022,60,90.0,speed_camera,"Cầu Rồng, Đà Nẵng"
